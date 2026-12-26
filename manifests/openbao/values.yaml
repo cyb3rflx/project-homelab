@@ -1,0 +1,36 @@
+server:
+  ha:
+    enabled: true
+    replicas: 1
+    raft:
+      enabled: true
+      setNodeId: true
+      config: |
+        ui = true
+
+        listener "tcp" {
+          tls_disable = 1
+          address = "[::]:8200"
+          cluster_address = "[::]:8201"
+        }
+
+        storage "raft" {
+          path = "/openbao/data"
+
+          # New pods join the existing cluster automatically when scaling up
+          retry_join {
+            leader_api_addr = "http://openbao-0.openbao-internal:8200"
+          }
+        }
+
+        service_registration "kubernetes" {}
+    # With 1 replica the PDB would be maxUnavailable: 0 and block node drains.
+    # Re-enable once running 3 replicas.
+    disruptionBudget:
+      enabled: false
+  dataStorage:
+    size: 2Gi
+injector:
+  enabled: false
+ui:
+  enabled: true
