@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openbao
+  namespace: argocd
+spec:
+  project: default
+  sources:
+  - chart: openbao
+    repoURL: https://openbao.github.io/openbao-helm
+    targetRevision: 0.30.9
+    helm:
+      valueFiles:
+      - $values/manifests/openbao/values.yaml
+  - repoURL: https://github.com/cyb3rflx/project-homelab.git
+    targetRevision: HEAD
+    ref: values
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: openbao
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true

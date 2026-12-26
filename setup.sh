@@ -229,7 +229,7 @@ fi
 
 # 12. ArgoCD deploy root app for app of apps
 echo "### Deploy ArgoCD app of apps ###"
-if kubectl apply -f app-of-apps/root-app.yaml > /dev/null; then
+if kubectl apply -f bootstrap/root-app.yaml > /dev/null; then
 	echo "### ArgoCD app of apps deployed ###"
 else
 	echo "### ArgoCD error deploying app of apps ###" >&2
