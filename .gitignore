@@ -8,6 +8,10 @@
 /kubeconfig
 *.kubeconfig
 
+# OpenBao: unseal keys and root token
+/openbao.secret
+/openbao.secret.tmp
+
 # Other secrets
 .env
 .env.*

@@ -207,8 +207,18 @@ else
 fi
 
 
+# 11. Install local-path-provisioner
+echo "### Install local-path-provisioner ###"
+if kubectl kustomize local-path-provisioner | kubectl apply -f- > /dev/null; then
+	echo "### local-path-provisioner is installed ###"
+else
+	echo "### Installation local-path-provisioner failed ###" >&2
+	exit 1
+fi
 
-# 11. Install ArgoCD
+
+
+# 12. Install ArgoCD
 if ! kubectl get namespace argocd > /dev/null 2>&1; then
 	kubectl create namespace argocd > /dev/null
 	echo "### Kubernetes namespace argocd created ###"
@@ -227,11 +237,66 @@ else
 fi
 
 
-# 12. ArgoCD deploy root app for app of apps
+# 13. ArgoCD deploy root app for app of apps
 echo "### Deploy ArgoCD app of apps ###"
 if kubectl apply -f bootstrap/root-app.yaml > /dev/null; then
 	echo "### ArgoCD app of apps deployed ###"
 else
 	echo "### ArgoCD error deploying app of apps ###" >&2
 	exit 1
+fi
+
+
+# 14. Init and unseal openbao
+echo "### Openbao init phase ###"
+OPENBAO_SECRET="$PWD/openbao.secret"
+
+# Pod becomes Ready only after unseal, so wait for Running
+wait_time=0
+until [[ "$(kubectl get pod -n openbao openbao-0 -o jsonpath='{.status.phase}' 2>/dev/null)" == "Running" ]]; do
+	echo "### Waiting for openbao-0 to be running... ###"
+	sleep 5
+	((wait_time+=5))
+	if [[ "$wait_time" -ge 600 ]]; then
+		echo "### openbao-0 is not running ###" >&2
+		exit 1
+	fi
+done
+
+# bao status returns exit code 2 when sealed -> || true because of set -e
+bao_status() {
+	kubectl exec -n openbao openbao-0 -- bao status -format=json 2>/dev/null || true
+}
+
+status=$(bao_status)
+if [[ -z "$status" ]]; then
+	echo "### Could not get openbao status ###" >&2
+	exit 1
+fi
+
+if [[ "$(jq -r '.initialized' <<< "$status")" == "false" ]]; then
+	if [[ -s "$OPENBAO_SECRET" ]]; then
+		echo "### $OPENBAO_SECRET already exists but openbao is not initialized - aborting ###" >&2
+		exit 1
+	fi
+	(
+		umask 077
+		kubectl exec -n openbao openbao-0 -- bao operator init -key-shares=3 -key-threshold=2 -format=json > "$OPENBAO_SECRET.tmp"
+	)
+	mv "$OPENBAO_SECRET.tmp" "$OPENBAO_SECRET"
+	echo "### Openbao init successful ###"
+else
+	echo "### Openbao already initialized ###"
+fi
+
+# Unseal
+if [[ "$(jq -r '.sealed' <<< "$(bao_status)")" == "true" ]]; then
+	echo "### Unseal openbao ###"
+	for i in 0 1; do
+		key=$(jq -r ".unseal_keys_b64[$i]" "$OPENBAO_SECRET")
+		kubectl exec -n openbao openbao-0 -- bao operator unseal "$key" > /dev/null
+	done
+	echo "### Openbao unsealed ###"
+else
+	echo "### Openbao already unsealed ###"
 fi
